@@ -24,3 +24,15 @@ In ```dllinject.cpp``` is a code that injects the custom DLL with hooks (```dllm
 In ```dllmain.cpp``` is the code that does the hooking.
 
 First we spawn a thread if we were attached to a process. Next we allocate a terminal and initialize the MinHook library. After that we hook all the API calls we want.
+
+# Resources:
+READ [Receiving (mouse) input](#receiving-(mouse)-input)
+
+## Receiving (mouse) input:
+- https://learn.microsoft.com/en-us/windows/win32/dxtecharts/taking-advantage-of-high-dpi-mouse-movement?redirectedfrom=MSDN#wm_input
+- https://learn.microsoft.com/en-us/windows/win32/dxtecharts/taking-advantage-of-high-dpi-mouse-movement?redirectedfrom=MSDN#wm_input
+
+## Windows Messages:
+- https://stackoverflow.com/questions/3152011/why-are-translatemessage-and-dispatchmessage-separate-calls
+- https://learn.microsoft.com/en-us/windows/win32/winmsg/about-messages-and-message-queues?redirectedfrom=MSDN#loop
+

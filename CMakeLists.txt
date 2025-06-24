@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(metin2_dll_injector dllinject.cpp)
 add_library(metin2_dll_inject SHARED
     dllmain.cpp
+    dinput-helpers.cpp
 
     # Add other source files here
 )

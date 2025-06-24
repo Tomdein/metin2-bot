@@ -1,15 +1,17 @@
 // dllmain.cpp : Defines the entry point for the DLL application.
 #define WIN32_LEAN_AND_MEAN // Exclude rarely-used stuff from Windows headers
+
 // Windows Header Files
 #include <Windows.h>
-
 #include <dinput.h>
 // #include <winuser.h>
-
 #include <iostream>
 #include <fstream>
+#include <assert.h>
 
 #include <MinHook.h>
+
+#include "dinput-helpers.hpp"
 
 #if _WIN64
 #ifdef NDEBUG
@@ -33,7 +35,7 @@
     {                        \
         if ((hook) != MH_OK) \
         {                    \
-            return;          \
+            return false;    \
         }                    \
     }
 
@@ -43,6 +45,8 @@
 // Globals
 FILE *fp;
 HINSTANCE DllHandle;
+HWND hwnd_dinput8 = nullptr; // global pointer to DirectInput8 window
+RAWINPUT rawInput = {};      // Raw input data structure. Filled at Init(). Coppied in GetRawInputData().
 
 // Hooks
 typedef LPCDIDATAFORMAT(WINAPI *GetdfDIJoystick_t)();
@@ -307,19 +311,76 @@ HRESULT WINAPI detourDirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID
     return result;
 }
 
+typedef HWND(WINAPI *GetForegroundWindow_t)();
+GetForegroundWindow_t pGetForegroundWindow = nullptr; // original function pointer after hook
+GetForegroundWindow_t pGetForegroundWindowTarget;     // original function pointer BEFORE hook
+HWND WINAPI detourGetForegroundWindow()
+{
+    HWND hwnd = pGetForegroundWindow();
+    std::cout << "GetForegroundWindow: " << std::hex << std::showbase << hwnd << std::dec << std::noshowbase << std::endl;
+
+    // return hwnd;
+    return (HWND)0x0181366A;
+}
+
+typedef UINT(WINAPI *GetRawInputDeviceList_t)(PRAWINPUTDEVICELIST pRawInputDeviceList, PUINT puiNumDevices, UINT cbSize);
+GetRawInputDeviceList_t pGetRawInputDeviceList = nullptr; // original function pointer after hook
+GetRawInputDeviceList_t pGetRawInputDeviceListTarget;     // original function pointer BEFORE hook
+UINT WINAPI detourGetRawInputDeviceList(PRAWINPUTDEVICELIST pRawInputDeviceList, PUINT puiNumDevices, UINT cbSize)
+{
+    DWORD dinput8_threadID = GetCurrentThreadId(); // Get the current thread ID for debugging purposes
+    std::cout << "GetCurrentThreadId called by threadID: " << dinput8_threadID << std::endl;
+
+    UINT result = pGetRawInputDeviceList(pRawInputDeviceList, puiNumDevices, cbSize);
+    std::cout << "GetRawInputDeviceList: \n";
+    std::cout << "\tResult: " << std::hex << result << std::dec << std::endl;
+    std::cout << "\tpRawInputDeviceList: " << pRawInputDeviceList << std::endl;
+    std::cout << "\tpuiNumDevices: " << puiNumDevices << std::endl;
+    std::cout << "\tcbSize: " << cbSize << std::endl;
+
+    return result;
+}
+
 typedef UINT(WINAPI *GetRawInputData_t)(HRAWINPUT hRawInput, UINT uiCommand, LPVOID pData, PUINT pcbSize, UINT cbSizeHeader);
 GetRawInputData_t pGetRawInputData = nullptr; // original function pointer after hook
 GetRawInputData_t pGetRawInputDataTarget;     // original function pointer BEFORE hook
 UINT WINAPI detourGetRawInputData(HRAWINPUT hRawInput, UINT uiCommand, LPVOID pData, PUINT pcbSize, UINT cbSizeHeader)
 {
+    if (hRawInput == 0)
+    {
+        std::cout << "GetRawInputData Intercepted";
+        if (pData == nullptr)
+        {
+            std::cout << " | pData is null, setting pcbSize to 32." << std::endl;
+            *pcbSize = sizeof(RAWINPUT); // Set size for the data
+            return NULL;
+        }
+        else
+        {
+            std::cout << " | pData is not null, copy data to pData." << std::endl;
+            memcpy(pData, &rawInput, sizeof(RAWINPUT)); // Copy the handle to pData
+            return sizeof(RAWINPUT);
+        }
+    }
+
     UINT result = pGetRawInputData(hRawInput, uiCommand, pData, pcbSize, cbSizeHeader);
+
     std::cout << "GetRawInputData: \n";
-    std::cout << "\tResult: " << std::hex << result << std::dec << std::endl;
-    std::cout << "\thRawInput: " << hRawInput << std::endl;
-    std::cout << "\tuiCommand: " << uiCommand << std::endl;
-    std::cout << "\tpData: " << pData << std::endl;
-    std::cout << "\tpcbSize: " << pcbSize << std::endl;
+    std::cout << "\tResult: " << std::hex << std::showbase << result << std::endl;
+    std::cout << "\thRawInput: " << std::hex << std::showbase << hRawInput << std::endl;
+    std::cout << "\tuiCommand: " << std::hex << std::showbase << uiCommand << std::endl;
+    std::cout << "\tpData: " << std::hex << std::showbase << pData << std::endl;
+    std::cout << "\tcbSize: " << std::dec << std::noshowbase << *pcbSize << std::endl;
     std::cout << "\tcbSizeHeader: " << cbSizeHeader << std::endl;
+
+    // Call did not fail, steal the handle
+    if (result != 0xFFFFFFFF)
+    {
+        if (pData != nullptr)
+        {
+            std::cout << "\thandle to device: " << std::hex << std::showbase << ((RAWINPUT *)pData)->header.hDevice << std::dec << std::noshowbase << std::endl;
+        }
+    }
 
     return result;
 }
@@ -370,6 +431,27 @@ SHORT WINAPI detourGetAsyncKeyState(int nVirtKey)
     return result;
 }
 
+// #define PoolMS 50 // Pooling interval in milliseconds
+typedef DWORD(WINAPI *MsgWaitForMultipleObjectsEx_t)(DWORD nCount, const HANDLE *pHandles, DWORD dwMilliseconds, DWORD dwWakeMask, DWORD dwFlags);
+MsgWaitForMultipleObjectsEx_t pMsgWaitForMultipleObjectsEx = nullptr; // original function pointer after hook
+MsgWaitForMultipleObjectsEx_t pMsgWaitForMultipleObjectsExTarget;     // original function pointer BEFORE hook
+DWORD WINAPI detourMsgWaitForMultipleObjectsEx(DWORD nCount, const HANDLE *pHandles, DWORD dwMilliseconds, DWORD dwWakeMask, DWORD dwFlags)
+{
+    DWORD result = pMsgWaitForMultipleObjectsEx(nCount, pHandles, dwMilliseconds, dwWakeMask, dwFlags);
+    std::cout << "MsgWaitForMultipleObjectsEx: " << std::hex << result << std::dec << std::endl;
+#ifdef VERBOSE_OUTPUT
+    std::cout << "\tResult: " << std::hex << result << std::dec << std::endl;
+    std::cout << "\tnCount: " << nCount << std::endl;
+    std::cout << "\tpHandles: " << pHandles << std::endl;
+    std::cout << "\tdwMilliseconds: " << dwMilliseconds << std::endl;
+    std::cout << "\tdwWakeMask: " << dwWakeMask << std::endl;
+    std::cout << "\tdwFlags: " << dwFlags << std::endl;
+#endif
+
+    return NULL;
+    // return result;
+}
+
 DWORD __stdcall EjectThread(LPVOID lpParameter)
 {
     Sleep(100);
@@ -377,15 +459,23 @@ DWORD __stdcall EjectThread(LPVOID lpParameter)
     return 0;
 }
 
+int deinit_counter = 0; // Counter to prevent multiple deinitializations
 void DeInit(std::string reason)
 {
+    assert(deinit_counter == 0 && "DeInit called multiple times! This is not allowed!");
+    deinit_counter++;
+
     MH_Uninitialize();
     std::cout << reason << std::endl;
+
     Sleep(5000);
+
     if (fp != nullptr)
         fclose(fp);
     FreeConsole();
+
     CreateThread(0, 0, EjectThread, 0, 0, 0);
+
     return;
 }
 
@@ -405,7 +495,7 @@ MH_STATUS __stdcall CreateHookApiExWrapper(LPCWSTR pszModule, LPCSTR pszProcName
     return status;
 }
 
-void Init()
+BOOL Init()
 {
     AllocConsole();
     freopen_s(&fp, "CONOUT$", "w", stdout); // sets cout to be used with our newly created console
@@ -415,14 +505,17 @@ void Init()
     {
         std::string sStatus = MH_StatusToString(status);
         DeInit("Minhook init failed!\n" + sStatus);
-        return;
+        return false;
     }
 
     SUCESS(CreateHookApiExWrapper(L"dinput8", "GetdfDIJoystick", &detourGetdfDIJoystick, reinterpret_cast<void **>(&pGetdfDIJoystick), reinterpret_cast<void **>(&pGetdfDIJoystickTarget)))
     SUCESS(CreateHookApiExWrapper(L"dinput8", "DirectInput8Create", &detourDirectInput8Create, reinterpret_cast<void **>(&pDirectInput8Create), reinterpret_cast<void **>(&pDirectInput8CreateTarget)))
+    SUCESS(CreateHookApiExWrapper(L"user32", "GetForegroundWindow", &detourGetForegroundWindow, reinterpret_cast<void **>(&pGetForegroundWindow), reinterpret_cast<void **>(&pGetForegroundWindowTarget)))
+    SUCESS(CreateHookApiExWrapper(L"user32", "GetRawInputDeviceList", &detourGetRawInputDeviceList, reinterpret_cast<void **>(&pGetRawInputDeviceList), reinterpret_cast<void **>(&pGetRawInputDeviceListTarget)))
     SUCESS(CreateHookApiExWrapper(L"user32", "GetRawInputData", &detourGetRawInputData, reinterpret_cast<void **>(&pGetRawInputData), reinterpret_cast<void **>(&pGetRawInputDataTarget)))
     SUCESS(CreateHookApiExWrapper(L"user32", "GetKeyState", &detourGetKeyState, reinterpret_cast<void **>(&pGetKeyState), reinterpret_cast<void **>(&pGetKeyStateTarget)))
     // SUCESS(CreateHookApiExWrapper(L"user32", "GetAsyncKeyState", &detourGetAsyncKeyState, reinterpret_cast<void **>(&pGetAsyncKeyState), reinterpret_cast<void **>(&pGetAsyncKeyStateTarget))) // Gets called by this DLL quite often
+    SUCESS(CreateHookApiExWrapper(L"user32", "MsgWaitForMultipleObjectsEx", &detourMsgWaitForMultipleObjectsEx, reinterpret_cast<void **>(&pMsgWaitForMultipleObjectsEx), reinterpret_cast<void **>(&pMsgWaitForMultipleObjectsExTarget)))
 
     // status = MH_EnableHook(pGetdfDIJoystickTarget); // Enable the hook only for GetdfDIJoystick
     status = MH_EnableHook(MH_ALL_HOOKS);
@@ -430,26 +523,132 @@ void Init()
     {
         std::string sStatus = MH_StatusToString(status);
         DeInit("EnableHook failed!\n" + sStatus);
-        return;
+        return false;
     }
     else
     {
         std::cout << "EnableHook success!" << std::endl;
     }
+
+    std::cout << "========== Hooks initialized successfully! ==========\n"
+              << std::endl;
+
+    std::cout << "Waiting for DInput8 thread to start..." << std::endl;
+
+    std::vector<DWORD> threadIDs;
+    while (threadIDs.empty())
+    {
+        Sleep(100);                        // Wait for the DInput8 thread to start
+        threadIDs = FindDInput8ThreadId(); // Find the thread ID of the DInput8 thread so we can PostMessages to its window.
+    }
+
+    std::cout << "DInput8 thread IDs found: ";
+    for (const auto &id : threadIDs)
+    {
+        std::cout << id << " ";
+    }
+    std::cout << std::endl;
+
+    if (threadIDs.size() > 1)
+    {
+        DeInit("Too many DInput8 threads found!");
+        return false;
+    }
+
+    hwnd_dinput8 = FindDInput8Window(threadIDs[0], 0); // Find the window of the DInput8 thread so we can PostMessages to it.
+    if (hwnd_dinput8 == NULL)
+    {
+        DeInit("DInput8 window not found!");
+        return false;
+    }
+
+    std::cout << "DInput8 window found: " << hwnd_dinput8 << std::endl;
+    std::cout << "========== Handles found! ==========\n";
+
+    return true;
 }
 
 DWORD WINAPI MainThread()
 {
-    Init();
+    if (!Init())
+    {
+        return 1; // Initialization failed, exit the thread
+    }
 
     std::cout << "[0] Exit" << std::endl;
 
+    // ========== Construct RAWKEYBOARD data ==========
+    // typedef struct tagRAWKEYBOARD
+    // {
+    //     USHORT MakeCode;
+    //     USHORT Flags;
+    //     USHORT Reserved;
+    //     USHORT VKey;
+    //     UINT Message;
+    //     ULONG ExtraInformation;
+    // } RAWKEYBOARD, *PRAWKEYBOARD, *LPRAWKEYBOARD;
+
+    USHORT MakeCode = 0x0039;   // Make code of the key
+    USHORT Flags = RI_KEY_MAKE; // Flags for the key event, can be RI_KEY_MAKE, RI_KEY_BREAK, RI_KEY_E0 or RI_KEY_E1
+    USHORT Reserved = 0;        // Reserved, must be 0
+    USHORT VKey = VK_SPACE;     // Virtual key code of the key
+    UINT Message = WM_KEYDOWN;  // Message for the key event, can be WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN or WM_SYSKEYUP (https://learn.microsoft.com/en-us/windows/win32/inputdev/keyboard-input-notifications)
+    ULONG ExtraInformation = 0; // Extra information for the key event, can be used to store additional data
+
+    RAWKEYBOARD rawKeyboard = {MakeCode, Flags, Reserved, VKey, Message, ExtraInformation}; // Raw keyboard data structure
+
+    // ========== Construct rawInput header ==========
+    // typedef struct tagRAWINPUTHEADER
+    // {
+    //     DWORD dwType;
+    //     DWORD dwSize;
+    //     HANDLE hDevice;
+    //     WPARAM wParam;
+    // } RAWINPUTHEADER, *PRAWINPUTHEADER, *LPRAWINPUTHEADER;
+
+    DWORD dwType = RIM_TYPEKEYBOARD;     // Type of raw input, can be RIM_TYPEKEYBOARD or RIM_TYPEMOUSE or RIM_TYPEHID
+    DWORD dwSize = sizeof(rawKeyboard);  // Size of the raw input data structure
+    HANDLE hDevice = (HANDLE)0x33F81D43; // Handle to the raw input device // TODO: Can be NULL?
+    // wParam can be one of the following:
+    // WPARAM rawInputCode = RIM_INPUT; // Input occurred while the application was in the foreground. The application must call DefWindowProc so the system can perform cleanup.
+    WPARAM rawInputCode = RIM_INPUTSINK; // Input occurred while the application was not in the foreground.
+
+    RAWINPUTHEADER rawInputHeader = {dwType, dwSize, hDevice, rawInputCode}; // Header for raw input data
+
+    // ========== Create handle ==========
+    HGLOBAL hRaw = ::GlobalAlloc(GHND, sizeof(RAWINPUT));
+    RAWINPUT *pRaw = reinterpret_cast<RAWINPUT *>(::GlobalLock(hRaw));
+    // initialize the structure using pRaw
+    pRaw->header = rawInputHeader;     // Set the header for raw input data
+    pRaw->data.keyboard = rawKeyboard; // Set the keyboard data for raw input
+    ::GlobalUnlock(hRaw);
+    // use hRaw as the LPARAM
+
+    // // ========== Construct rawInput ==========
+    // // RAWINPUT rawInput = {.header = rawInputHeader, .data = {.keyboard = rawKeyboard}}; // C++20 designated initializers
+    // RAWINPUT rawInput = {};               // Raw input data structure
+    rawInput.header = rawInputHeader;     // Set the header for raw input data
+    rawInput.data.keyboard = rawKeyboard; // Set the keyboard data for raw input
+
+    // HRAWINPUT hRawInput = &rawInput; // Handle to the raw input device
+
+    std::cout << "sizeof(RAWINPUT): " << sizeof(rawInput) << std::endl;
+
+    int i = 0;
     while (1)
     {
         Sleep(50);
         if (GetAsyncKeyState(VK_NUMPAD0) & 1)
         {
             break;
+        }
+
+        i++;
+        if (i % 10 == 0) // Activate key every 0,5 seconds
+        {
+            // Post a message to the DInput8 window to stimulate a new input readout
+            // PostMessage(hwnd_dinput8, WM_INPUT, rawInputCode, (LPARAM)hRaw);
+            PostMessage(hwnd_dinput8, WM_INPUT, rawInputCode, 0);
         }
 
         // Enable hooks on demand

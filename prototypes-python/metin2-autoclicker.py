@@ -12,7 +12,7 @@ from win32gui import GetWindowText, GetForegroundWindow
 
 # === Configuration ===
 GAME_WINDOW_TITLE = "METIN2"  # Replace with actual window title
-THREAD_ID_DINPUT = 63056
+THREAD_ID_DINPUT = 21788
 
 SKILL_KEY = ' '
 HEAL_KEY = '+'
@@ -30,6 +30,12 @@ OFFSETS = [0x24, 0x100, 0x2C, 0x50, 0xC34]
 
 
 # === Key simulation (to background window) ===
+def trigger_read_raw_input():
+    """
+    This function triggers the reading of raw input from the keyboard.
+    """
+    win32api.PostMessage(g_hwnd_kbd, win32con.QS_INPUT, 0, 0)  # Send WM_INPUT message to the keyboard window
+
 def send_key_to_window(hwnd, key_char):
     vk = ord(key_char.upper())  # virtual keycode
     win32gui.PostMessage(hwnd, win32con.WM_KEYDOWN, vk, 0)
@@ -54,6 +60,12 @@ def send_key_to_window4(hwnd, key_char):
     win32gui.PostMessage(hwnd, win32con.WM_KEYUP, vk, 0x00390001)
     win32gui.PostMessage(hwnd, 0x0060, 0x80000006, 0)
 
+def send_key_to_window5(key_char):
+    vk = ord(key_char.upper())  # virtual keycode
+    win32api.keybd_event(vk, 0, 0, 0)   # Key down
+    time.sleep(0.05)
+    win32api.keybd_event(vk, 0, win32con.KEYEVENTF_KEYUP, 0)  # Key up
+    
 
 # === Find game window handle ===
 def find_window(title):
@@ -101,18 +113,23 @@ def hp_monitor(pm, hwnd, base_addr, offsets):
 # === Thread to spam skill ===
 def skill_spammer(hwnd):
     while True:
-        # send_key_to_window(g_hwnd_kbd, SKILL_KEY)
-        # send_key_to_window2(g_hwnd_kbd, SKILL_KEY)
+        send_key_to_window(g_hwnd_kbd, SKILL_KEY)
+        send_key_to_window2(g_hwnd_kbd, SKILL_KEY)
+
+        # send_key_to_window(hwnd, SKILL_KEY)
+        # send_key_to_window2(hwnd, SKILL_KEY)
         # send_key_to_window4(hwnd, SKILL_KEY)
 
-        # Check if the game window is in focus, because
-        # pydirectinput sends keys to the currently active window
-        if GetForegroundWindow() != hwnd:
-            print("[SKILL] Not in game window, skipping skill spam.")
-            time.sleep(SPAM_INTERVAL)
-            continue
-        else:
-            send_key_to_window3(SKILL_KEY)
+
+        # # Check if the game window is in focus, because
+        # # pydirectinput sends keys to the currently active window
+        # if GetForegroundWindow() != hwnd:
+        #     print("[SKILL] Not in game window, skipping skill spam.")
+        #     time.sleep(SPAM_INTERVAL)
+        #     continue
+        # else:
+        #     send_key_to_window3(SKILL_KEY)
+        #     send_key_to_window5(SKILL_KEY)
 
         print("[SKILL] Sent key:", SKILL_KEY)
         time.sleep(SPAM_INTERVAL)
@@ -122,27 +139,27 @@ g_counter = 0
 
 # === Main ===
 def main():
-    # def callback(hwnd_kbd, lParam):
-    #     global g_hwnd_kbd, g_counter
+    def callback(hwnd_kbd, lParam):
+        global g_hwnd_kbd, g_counter
 
-    #     print(f"Window callback: {hex(hwnd_kbd)}, call number: {g_counter + 1}")
+        print(f"Window callback: {hex(hwnd_kbd)}, call number: {g_counter + 1}")
 
-    #     if g_counter == lParam:
-    #         g_hwnd_kbd = hwnd_kbd
+        if g_counter == lParam:
+            g_hwnd_kbd = hwnd_kbd
 
-    #     g_counter += 1
-    #     return True
+        g_counter += 1
+        return True
 
-    # win32gui.EnumThreadWindows(THREAD_ID_DINPUT, callback, 0)
-    # hwnd_kbd = g_hwnd_kbd
-    # if hwnd_kbd == 0:
-    #     print("Input window not found.")
-    #     return
+    win32gui.EnumThreadWindows(THREAD_ID_DINPUT, callback, 0)
+    hwnd_kbd = g_hwnd_kbd
+    if hwnd_kbd == 0:
+        print("Input window not found.")
+        return
     
-    # print(f"Found Metin2 input window: {hwnd_kbd}")
+    print(f"Found Metin2 input window: {hwnd_kbd}")
 
     hwnd = find_window(GAME_WINDOW_TITLE)
-    if hwnd == 0:
+    if hwnd == 0:     
         print("Game window not found.")
         return
 
