@@ -42,6 +42,7 @@ typedef UINT(WINAPI *GetRawInputData_t)(HRAWINPUT hRawInput, UINT uiCommand, LPV
 typedef SHORT(WINAPI *GetKeyState_t)(int nVirtKey);
 typedef HRESULT(WINAPI *GetAsyncKeyState_t)(int nVirtKey);
 typedef DWORD(WINAPI *MsgWaitForMultipleObjectsEx_t)(DWORD nCount, const HANDLE *pHandles, DWORD dwMilliseconds, DWORD dwWakeMask, DWORD dwFlags);
+typedef int(WINAPI *fflush_t)(FILE *stream);
 
 extern GetdfDIJoystick_t pGetdfDIJoystick;       // original function pointer after hook
 extern GetdfDIJoystick_t pGetdfDIJoystickTarget; // original function pointer BEFORE hook do not call this!
@@ -75,6 +76,9 @@ extern GetAsyncKeyState_t pGetAsyncKeyStateTarget; // original function pointer 
 
 extern MsgWaitForMultipleObjectsEx_t pMsgWaitForMultipleObjectsEx;       // original function pointer after hook
 extern MsgWaitForMultipleObjectsEx_t pMsgWaitForMultipleObjectsExTarget; // original function pointer BEFORE hook
+
+extern fflush_t pfflush;       // original function pointer after hook
+extern fflush_t pfflushTarget; // original function pointer BEFORE hook
 
 struct DirectInput8A_IMPL : IDirectInput8A
 {
@@ -156,3 +160,4 @@ UINT WINAPI detourGetRawInputData(HRAWINPUT hRawInput, UINT uiCommand, LPVOID pD
 SHORT WINAPI detourGetKeyState(int nVirtKey);
 SHORT WINAPI detourGetAsyncKeyState(int nVirtKey);
 DWORD WINAPI detourMsgWaitForMultipleObjectsEx(DWORD nCount, const HANDLE *pHandles, DWORD dwMilliseconds, DWORD dwWakeMask, DWORD dwFlags);
+int WINAPI detourfflush(FILE *stream);

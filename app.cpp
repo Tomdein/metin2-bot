@@ -161,7 +161,7 @@ int App::run()
         // }
     }
 
-    DeInit("Exiting normaly");
+    DeInit(false, "Exiting normaly");
     return 0;
 }
 
@@ -190,6 +190,9 @@ bool App::Init()
     // 3. Initializes the MinHook library for hooking functions.
     // 4. Gets the thread ID of the DInput8 thread and finds its window handle.
 
+    // FILE *fpstdin = stdin, *fpstdout = stdout, *fpstderr = stderr;
+
+    auto file_no = _fileno(stdout);
     if (AllocConsole())
     {
         SetConsoleTitle("Autoskill_METIN2");
@@ -230,11 +233,14 @@ bool App::Init()
     std::cout << std::format(HEADER_FORMAT, " DLL injected successfully! ")
               << std::endl;
 
+    std::cout << std::format("\033[31mfileno: {}\033[0m\n", file_no);
+    std::cout << std::format("\033[31mfileno: {}\033[0m\n", _fileno(stdout));
+
     MH_STATUS status = MH_Initialize();
     if (status != MH_OK)
     {
         std::string sStatus = MH_StatusToString(status);
-        DeInit("Minhook init failed!\n" + sStatus);
+        DeInit(true, "Minhook init failed!\n" + sStatus);
         return false;
     }
 
@@ -246,13 +252,14 @@ bool App::Init()
     // SUCESS(CreateHookApiExWrapper(L"user32", "GetKeyState", &detourGetKeyState, reinterpret_cast<void **>(&pGetKeyState), reinterpret_cast<void **>(&pGetKeyStateTarget)))
     // SUCESS(CreateHookApiExWrapper(L"user32", "GetAsyncKeyState", &detourGetAsyncKeyState, reinterpret_cast<void **>(&pGetAsyncKeyState), reinterpret_cast<void **>(&pGetAsyncKeyStateTarget))) // Gets called by this DLL quite often
     // SUCESS(CreateHookApiExWrapper(L"user32", "MsgWaitForMultipleObjectsEx", &detourMsgWaitForMultipleObjectsEx, reinterpret_cast<void **>(&pMsgWaitForMultipleObjectsEx), reinterpret_cast<void **>(&pMsgWaitForMultipleObjectsExTarget)))
+    // SUCESS(CreateHookApiExWrapper(L"msvcr90", "fflush", &detourfflush, reinterpret_cast<void **>(&pfflush), reinterpret_cast<void **>(&pfflushTarget))) TODO: crashes? Did not help with output log location
 
     // status = MH_EnableHook(pGetdfDIJoystickTarget); // Enable the hook only for GetdfDIJoystick
     status = MH_EnableHook(MH_ALL_HOOKS);
     if (status != MH_OK)
     {
         std::string sStatus = MH_StatusToString(status);
-        DeInit("EnableHook failed!\n" + sStatus);
+        DeInit(true, "EnableHook failed!\n" + sStatus);
         return false;
     }
     else
@@ -293,14 +300,14 @@ bool App::Init()
 
     if (threadIDs.size() > 1)
     {
-        DeInit("Too many DInput8 threads found!");
+        DeInit(true, "Too many DInput8 threads found!");
         return false;
     }
 
     hwnd_dinput8 = FindDInput8Window(threadIDs[0], 0); // Find the window of the DInput8 thread so we can PostMessages to it.
     if (hwnd_dinput8 == NULL)
     {
-        DeInit("DInput8 window not found!");
+        DeInit(true, "DInput8 window not found!");
         return false;
     }
 
@@ -320,7 +327,7 @@ DWORD __stdcall EjectThread(LPVOID lpParameter)
     return 0;
 }
 
-void App::DeInit(std::string reason)
+void App::DeInit(bool errorDeinit, std::string reason)
 {
     // 1. Closes console file pointers.
     // 2. Uninitializes the MinHook library.
@@ -335,7 +342,10 @@ void App::DeInit(std::string reason)
 
     MH_Uninitialize();
 
-    // Sleep(100);
+    if (errorDeinit)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(3000)); // Wait for 1 second before exiting to allow any pending output to be flushed
+    }
 
     if (fpstdin != nullptr)
     {
@@ -367,7 +377,7 @@ MH_STATUS App::CreateHookApiExWrapper(LPCWSTR pszModule, LPCSTR pszProcName, LPV
     {
         std::string sStatus = MH_StatusToString(status);
         std::cout << pszProcName << " CreateHookApiEx failed: " << sStatus << std::endl;
-        DeInit("CreateHookApiEx failed: " + sStatus);
+        DeInit(true, "CreateHookApiEx failed: " + sStatus);
     }
     else
     {

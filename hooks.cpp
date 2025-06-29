@@ -248,6 +248,8 @@ GetRawInputData_t pGetRawInputData = nullptr;                                  /
 GetRawInputData_t pGetRawInputDataTarget;                                      // original function pointer BEFORE hook
 UINT WINAPI detourGetRawInputData(HRAWINPUT hRawInput, UINT uiCommand, LPVOID pData, PUINT pcbSize, UINT cbSizeHeader)
 {
+    std::cout << std::format("\033[31mfileno: {}\033[0m\n", _fileno(stdout));
+
     if (hRawInput == 0)
     {
         std::cout << "\nGetRawInputData Intercepted";
@@ -390,4 +392,18 @@ DWORD WINAPI detourMsgWaitForMultipleObjectsEx(DWORD nCount, const HANDLE *pHand
 
     return NULL;
     // return result;
+}
+
+fflush_t pfflush = nullptr; // original function pointer after hook
+fflush_t pfflushTarget;     // original function pointer BEFORE hook
+int WINAPI detourfflush(FILE *stream)
+{
+    int result = pfflush(stream);
+
+    char fileName[1024] = {};
+    GetFinalPathNameByHandle(stream, fileName, sizeof(fileName), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+
+    std::cout << std::format("fflush: {:p}, file name: {}\n", reinterpret_cast<void *>(stream), fileName);
+
+    return result;
 }

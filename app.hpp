@@ -185,7 +185,7 @@ private:
     bool Init();
 
     int deinit_counter = 0; // Counter to prevent multiple deinitializations
-    void DeInit(std::string reason);
+    void DeInit(bool errorDeinit, std::string reason);
     bool verbose_output = false;
 
     MH_STATUS CreateHookApiExWrapper(LPCWSTR pszModule, LPCSTR pszProcName, LPVOID pDetour, void **ppOriginal, void **ppTarget);
