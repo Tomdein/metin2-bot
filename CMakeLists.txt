@@ -4,38 +4,16 @@ project(metin2_bot LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(metin2_dll SHARED
-    dllmain.cpp
-    app.cpp
-    hooks.cpp
-    dinput-helpers.cpp
-    keySender.cpp
-    rawInputTemplate.cpp
-
-    # Add other source files here
-)
-
-# target_include_directories(metin2_dll PRIVATE
-# ${PROJECT_SOURCE_DIR}/include
-# )
-
 # Add minhook submodule & dll-injector submodule
 add_subdirectory(${PROJECT_SOURCE_DIR}/minhook)
 add_subdirectory(${PROJECT_SOURCE_DIR}/dll-injector)
+add_subdirectory(${PROJECT_SOURCE_DIR}/dll-app)
 
 # Set the output directory for Visual Studio
 set_target_properties(metin2_dll metin2_dll_injector PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
     ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib"
     LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
-)
-
-# Link minhook to your project
-target_link_libraries(metin2_dll PRIVATE minhook)
-
-# Add minhook include directory
-target_include_directories(metin2_dll PRIVATE
-    ${PROJECT_SOURCE_DIR}/minhook/include
 )
 
 set(CMAKE_GENERATOR_PLATFORM Win32)
