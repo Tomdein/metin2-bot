@@ -1,5 +1,18 @@
 build
 .vscode
 
+resources/YT proje
+resources/YT proje.rar
+
+# YOLOv11 project
+yolo-v11/tools/YoloLabel_v*
+!yolo-v11/tools/YoloLabel_v*.zip
+
 yolo_train_output*
 yolo-v11/yolo_train_output*
+yolo-v11/dataset/labels
+yolo-v11/dataset/labels_backup
+yolo-v11/dataset/images/val
+yolo-v11/dataset/images/val_backup
+yolo-v11/dataset/images/train
+yolo-v11/dataset/images/train_backup
