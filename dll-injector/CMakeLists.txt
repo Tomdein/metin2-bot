@@ -1,0 +1,1 @@
+add_executable(metin2_dll_injector dllinject.cpp)
