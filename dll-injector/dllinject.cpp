@@ -130,7 +130,13 @@ int main()
         }
     }
 
+#if defined(BUILD_TYPE_DEBUG)
+    std::filesystem::path selected_dll_path = std::filesystem::absolute("build\\bin\\Debug\\" + dll_files[selected_index]);
+#elif defined(BUILD_TYPE_RELEASE)
     std::filesystem::path selected_dll_path = std::filesystem::absolute("build\\bin\\Release\\" + dll_files[selected_index]);
+#elif defined(BUILD_TYPE_RELWITHDEBINFO)
+    std::filesystem::path selected_dll_path = std::filesystem::absolute("build\\bin\\RelWithDebInfo\\" + dll_files[selected_index]);
+#endif
     if (!std::filesystem::exists(selected_dll_path))
     {
         std::cout << "Selected DLL does not exist: " << selected_dll_path << "\n";
