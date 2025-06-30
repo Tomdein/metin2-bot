@@ -106,8 +106,8 @@ int main()
     }
 
     std::vector<std::string> dll_files = {
-        "metin2_dll_inject.dll",
-        "second_feature.dll" // 🔧 Add your second DLL here
+        "metin2_dll.dll",
+        // 🔧 Add your second DLL here
     };
 
     int selected_index = 0;
