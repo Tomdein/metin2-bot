@@ -1,2 +1,5 @@
 build
 .vscode
+
+yolo_train_output*
+yolo-v11/yolo_train_output*
