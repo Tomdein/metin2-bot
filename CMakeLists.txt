@@ -17,6 +17,9 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/minhook)
 add_subdirectory(${PROJECT_SOURCE_DIR}/dll-injector)
 add_subdirectory(${PROJECT_SOURCE_DIR}/dll-app)
 
+target_include_directories(metin2_dll_injector PRIVATE ${PROJECT_SOURCE_DIR}/dll-common)
+target_include_directories(metin2_dll PRIVATE ${PROJECT_SOURCE_DIR}/dll-common)
+
 # Set the output directory for Visual Studio
 set_target_properties(metin2_dll_injector metin2_dll PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
